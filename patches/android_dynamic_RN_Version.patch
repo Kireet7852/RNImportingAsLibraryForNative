@@ -1,0 +1,296 @@
+diff --git a/android/app/build.gradle b/android/app/build.gradle
+index 3d5df4d..a82ba41 100644
+--- a/android/app/build.gradle
++++ b/android/app/build.gradle
+@@ -1,4 +1,4 @@
+-apply plugin: "com.android.application"
++apply plugin: "com.android.library"
+ apply plugin: "org.jetbrains.kotlin.android"
+ apply plugin: "com.facebook.react"
+ 
+@@ -79,13 +79,20 @@ android {
+ 
+     namespace "com.rnimportingaslibraryfornative"
+     defaultConfig {
+-        applicationId "com.rnimportingaslibraryfornative"
+-        minSdkVersion rootProject.ext.minSdkVersion
++        // applicationId "com.rnimportingaslibraryfornative"
++         minSdkVersion rootProject.ext.minSdkVersion
+         targetSdkVersion rootProject.ext.targetSdkVersion
+         versionCode 1
+-        versionName "1.0"
++versionName "1.0"
+     }
+-    signingConfigs {
++    compileOptions {
++        sourceCompatibility JavaVersion.VERSION_17
++        targetCompatibility JavaVersion.VERSION_17
++    }
++    kotlinOptions {
++        jvmTarget = '17'
++    }
++     signingConfigs {
+         debug {
+             storeFile file('debug.keystore')
+             storePassword 'android'
+@@ -107,13 +114,67 @@ android {
+     }
+ }
+ 
+-dependencies {
+-    // The version of react-native is set by the React Native Gradle Plugin
+-    implementation("com.facebook.react:react-android")
++afterEvaluate {
++    tasks.named("assembleRelease").configure {
++        doLast {
++            def date = new Date().format("ddMMMMyyyy")
++            def outputDir = file("$buildDir/outputs/aar")
++            def oldFile = file("$outputDir/app-release.aar")
++            def newFile = file("$outputDir/RN_Combined_Upgrade-${date}.aar")
++            if(oldFile.exists()){
++                oldFile.renameTo(newFile)
++                println("AAR renamed to : ${newFile}")
++            }
++        }
++    }
++}
++
++//for library aar which are in node_module
++import groovy.json.JsonSlurper
++gradle.projectsEvaluated {
++
++    rootProject.allprojects.findAll { proj ->
++        // Only act on Android library modules inside node_modules
++        proj.plugins.hasPlugin("com.android.library") &&
++        proj.projectDir.path.contains("node_modules")
++    }.each { libProject ->
+ 
+-    if (hermesEnabled.toBoolean()) {
+-        implementation("com.facebook.react:hermes-android")
+-    } else {
+-        implementation jscFlavor
++        def pkgJsonFile = file("${libProject.projectDir}/../package.json")
++        if (!pkgJsonFile.exists()) {
++            return
++        }
++
++        def pkgJson = new JsonSlurper().parseText(pkgJsonFile.text)
++        def npmPackageName = (pkgJson.name ?: libProject.name).replace("@", "").replace("/","_")
++        def npmPackageVersion = (pkgJson.version ?: "0.0.0").replace(".", "-")
++        
++        libProject.tasks.matching {
++            it.name == "assembleRelease"
++        }.configureEach{
++            doLast {
++                def outputDir = file("${libProject.buildDir}/outputs/aar")
++                def oldFile = file("${outputDir}/${libProject.name}-release.aar")
++                def newFile = file("${outputDir}/${libProject.name}-release_${npmPackageVersion}.aar")
++
++                if(oldFile.exists()){
++                    oldFile.renameTo(newFile)
++                    println("@@@AAR renamed to : ${newFile}")
++                }
++            }
++        }
+     }
+ }
++
++def RN_VERSION = new groovy.json.JsonSlurper().parse(file("${rootDir}/../node_modules/react-native/package.json")).version
++
++ dependencies {
++      lintChecks "com.google.play.policy.insights:insights-lint:latest.release"
++      // The version of react-native is set by the React Native Gradle Plugin
++      implementation("com.facebook.react:react-android:${RN_VERSION}")
++      // implementation("com.facebook.react:flipper-integration")
++       if (hermesEnabled.toBoolean()) {
++          implementation("com.facebook.react:hermes-android:${RN_VERSION}")
++       } else {
++          implementation jscFlavor
++       }
++  }
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index e189252..12b3174 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -17,10 +17,10 @@
+         android:launchMode="singleTask"
+         android:windowSoftInputMode="adjustResize"
+         android:exported="true">
+-        <intent-filter>
++        <!-- <intent-filter>
+             <action android:name="android.intent.action.MAIN" />
+             <category android:name="android.intent.category.LAUNCHER" />
+-        </intent-filter>
++        </intent-filter> -->
+       </activity>
+     </application>
+ </manifest>
+diff --git a/android/app/src/main/java/com/rnimportingaslibraryfornative/MainApplication.kt b/android/app/src/main/java/com/rnimportingaslibraryfornative/MainApplication.kt
+index 5699c75..e684602 100644
+--- a/android/app/src/main/java/com/rnimportingaslibraryfornative/MainApplication.kt
++++ b/android/app/src/main/java/com/rnimportingaslibraryfornative/MainApplication.kt
+@@ -1,31 +1,31 @@
+ package com.rnimportingaslibraryfornative
+ 
+ import android.app.Application
+-import com.facebook.react.PackageList
++//import com.facebook.react.PackageList
+ import com.facebook.react.ReactApplication
+ import com.facebook.react.ReactHost
+-import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
+ import com.facebook.react.ReactNativeHost
+ import com.facebook.react.ReactPackage
+ import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
+ import com.facebook.react.defaults.DefaultReactNativeHost
++//import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
+ 
+ class MainApplication : Application(), ReactApplication {
+ 
+   override val reactNativeHost: ReactNativeHost =
+       object : DefaultReactNativeHost(this) {
+-        override fun getPackages(): List<ReactPackage> =
+-            PackageList(this).packages.apply {
+-              // Packages that cannot be autolinked yet can be added manually here, for example:
+-              // add(MyReactNativePackage())
+-            }
++        override fun getPackages(): List<ReactPackage> = emptyList()
++//            PackageList(this).packages.apply {
++//              // Packages that cannot be autolinked yet can be added manually here, for example:
++//              // add(MyReactNativePackage())
++//            }
+ 
+         override fun getJSMainModuleName(): String = "index"
+ 
+         override fun getUseDeveloperSupport(): Boolean = BuildConfig.DEBUG
+ 
+-        override val isNewArchEnabled: Boolean = BuildConfig.IS_NEW_ARCHITECTURE_ENABLED
+-        override val isHermesEnabled: Boolean = BuildConfig.IS_HERMES_ENABLED
++        override val isNewArchEnabled: Boolean = false; //BuildConfig.IS_NEW_ARCHITECTURE_ENABLED
++        override val isHermesEnabled: Boolean = true; //BuildConfig.IS_HERMES_ENABLED
+       }
+ 
+   override val reactHost: ReactHost
+@@ -33,6 +33,6 @@ class MainApplication : Application(), ReactApplication {
+ 
+   override fun onCreate() {
+     super.onCreate()
+-    loadReactNative(this)
++    //loadReactNative(this)
+   }
+ }
+diff --git a/android/build.gradle b/android/build.gradle
+index b4f3ad9..7a68e85 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -10,12 +10,101 @@ buildscript {
+     repositories {
+         google()
+         mavenCentral()
++        flatDir {
++            dirs("./app/libs")
++        }
++        maven {
++            url 'https://maven.google.com/'
++            name 'Google'
++        }
++        maven {
++            url 'https://dl.google.com/dl/android/maven2'
++        }
++        maven {
++            url 'https://mvnrepository.com/artifact/com.facebook.react/react-native'
++        }
++        maven {
++            url 'https://repo1.maven.org/maven2/'
++        }
++        maven {
++            // All of React Native (JS, Obj-C sources, Android binaries) is installed from npm
++            url "$rootDir/../node_modules/react-native/android"
++        }
++        mavenLocal()
++        // mavenCentral()
+     }
+     dependencies {
++        classpath("com.dynatrace.tools.android:gradle-plugin:8.+")
+         classpath("com.android.tools.build:gradle")
+         classpath("com.facebook.react:react-native-gradle-plugin")
+         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+     }
+ }
++allprojects {
++    repositories{
++        google()
++        mavenCentral()
++        maven { url 'https://jitpack.io'}
++        maven {
++            url "$rootDir/../node_modules/react-native/android"
++        }
++    }
++}
+ 
+ apply plugin: "com.facebook.react.rootproject"
++
++def REACT_NATIVE_VERSION = new groovy.json.JsonSlurper().parse(file("${rootDir}/../node_modules/react-native/package.json")).version
++
++subprojects {
++    project.plugins.withId("com.android.library") {
++        project.android {
++
++            compileOptions {
++                sourceCompatibility JavaVersion.VERSION_17
++                targetCompatibility JavaVersion.VERSION_17
++            }
++        }
++
++        project.tasks.withType(JavaCompile).configureEach {
++            sourceCompatibility = "17"
++            targetCompatibility = "17"
++        }
++    }
++
++    project.plugins.withId("org.jetbrains.kotlin.android") {
++
++        project.tasks.withType(
++                org.jetbrains.kotlin.gradle.tasks.KotlinCompile
++        ).configureEach {
++
++            kotlinOptions {
++                jvmTarget = "17"
++            }
++        }
++    }
++
++    project.configurations.all {
++
++        resolutionStrategy.eachDependency { details ->
++            if (details.requested.group == "com.facebook.react" &&
++                (details.requested.name == "react-native" || details.requested.name.contains("react-native"))) {
++
++                details.useTarget(
++                    "com.facebook.react:react-android:${REACT_NATIVE_VERSION}"
++                )
++            }
++            if (details.requested.group == "com.facebook.react" &&
++                (details.requested.name == "hermes-android" || details.requested.name.contains("hermes-android"))) {
++                
++                details.useTarget(
++                    "com.facebook.react:hermes-android:${REACT_NATIVE_VERSION}"
++                )
++            }
++        }
++
++        resolutionStrategy.force(
++            "com.facebook.react:react-android:${REACT_NATIVE_VERSION}",
++            "com.facebook.react:hermes-android:${REACT_NATIVE_VERSION}"
++        )
++    }
++}
+diff --git a/android/gradle.properties b/android/gradle.properties
+index 5e24e3a..80c9171 100644
+--- a/android/gradle.properties
++++ b/android/gradle.properties
+@@ -37,3 +37,5 @@ newArchEnabled=true
+ # Use this property to enable or disable the Hermes JS engine.
+ # If set to false, you will be using JSC instead.
+ hermesEnabled=true
++
++kotlin.jvm.target.validation.mode=IGNORE
