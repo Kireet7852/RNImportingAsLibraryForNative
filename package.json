@@ -7,7 +7,12 @@
     "ios": "react-native run-ios",
     "lint": "eslint .",
     "start": "react-native start",
-    "test": "jest"
+    "test": "jest",
+    "patch_initial": "git apply patches/android_this_repo.patch",
+    "patch_RN_Dynamic_No_Top_of_initial": "git apply patches/android_dynamic_RN_Version.patch",
+    "patch:Allapply": "git apply patches/*.patch",
+    "build_android": "cd android && ./gradlew clean && bunx react-native bundle  --platform android --dev false --entry-file index.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res && ./gradlew assembleRelease && cd ..",
+    "build_ios": "cd ios && bunx react-native bundle --platform ios --dev false --entry-file index.js --bundle-output ios/main.jsbundle --assets-dest ios && cd .."
   },
   "dependencies": {
     "@react-native/new-app-screen": "0.80.2",
